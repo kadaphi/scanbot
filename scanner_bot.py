@@ -2,30 +2,31 @@ import os
 from telethon import TelegramClient, events
 from telethon.tl.functions.contacts import ResolveUsernameRequest
 from telethon.tl.functions.messages import GetDialogsRequest
-from telethon.tl.types import InputPeerEmpty, InputPeerUser, InputPeerChannel
+from telethon.tl.types import InputPeerEmpty
 from dotenv import load_dotenv
 
-# Load API credentials from .env
 load_dotenv()
 api_id = int(os.getenv("API_ID"))
 api_hash = os.getenv("API_HASH")
 bot_token = os.getenv("BOT_TOKEN")
 
-# Initialize Telethon client
 client = TelegramClient('scanner_session', api_id, api_hash).start(bot_token=bot_token)
 
-def get_user_groups(target):
+async def get_user_groups(target):
     """Fetch all groups a user is in (by username or user ID)."""
     try:
         # Resolve username/user_id to peer
         if isinstance(target, str) and target.startswith("@"):
-            user = client(ResolveUsernameRequest(target[1:]))
+            user = await client(ResolveUsernameRequest(target[1:]))
             target_id = user.users[0].id
         else:
-            target_id = int(target)
+            try:
+                target_id = int(target)  # Try converting to int (user ID)
+            except ValueError:
+                return ["Error: Invalid username or user ID."]
 
         # Get all dialogs (chats/groups) the client is in
-        dialogs = client(GetDialogsRequest(
+        dialogs = await client(GetDialogsRequest(
             offset_date=None,
             offset_id=0,
             offset_peer=InputPeerEmpty(),
@@ -38,9 +39,10 @@ def get_user_groups(target):
             if hasattr(dialog, 'id'):
                 try:
                     # Check if target is in the group
-                    member = client.get_participants(dialog, aggressive=True, filter=lambda p: p.id == target_id)
-                    if member:
-                        groups.append(f"• {dialog.title} (ID: {dialog.id})")
+                    async for participant in client.iter_participants(dialog, aggressive=True):
+                        if participant.id == target_id:
+                            groups.append(f"• {dialog.title} (ID: {dialog.id})")
+                            break
                 except:
                     continue
 
@@ -49,7 +51,6 @@ def get_user_groups(target):
     except Exception as e:
         return [f"Error: {str(e)}"]
 
-# Bot command handler
 @client.on(events.NewMessage(pattern='/start'))
 async def start(event):
     await event.reply("Send me a Telegram username (e.g., @user) or user ID to scan their groups.")
@@ -61,7 +62,7 @@ async def scan(event):
         return
 
     await event.reply(f"Scanning groups for `{target}`...")
-    groups = get_user_groups(target)
+    groups = await get_user_groups(target)  # Await the async function
     await event.reply("\n".join(groups))
 
 if __name__ == "__main__":
