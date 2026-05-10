@@ -1,7 +1,6 @@
 import os
 from telethon import TelegramClient, events
 from telethon.tl.functions.contacts import ResolveUsernameRequest
-from telethon.tl.functions.messages import GetDialogsRequest
 from telethon.tl.types import InputPeerEmpty
 from dotenv import load_dotenv
 
@@ -10,7 +9,14 @@ api_id = int(os.getenv("API_ID"))
 api_hash = os.getenv("API_HASH")
 bot_token = os.getenv("BOT_TOKEN")
 
-client = TelegramClient('scanner_session', api_id, api_hash).start(bot_token=bot_token)
+# Initialize client (user + bot mode)
+client = TelegramClient(
+    'scanner_session',
+    api_id,
+    api_hash,
+    device_model="ScannerBot",
+    system_version="4.16.30"
+).start(bot_token=bot_token, password=lambda: input("Enter 2FA password (if enabled): "))
 
 async def get_user_groups(target):
     """Fetch all groups a user is in (by username or user ID)."""
@@ -21,27 +27,19 @@ async def get_user_groups(target):
             target_id = user.users[0].id
         else:
             try:
-                target_id = int(target)  # Try converting to int (user ID)
+                target_id = int(target)
             except ValueError:
                 return ["Error: Invalid username or user ID."]
 
-        # Get all dialogs (chats/groups) the client is in
-        dialogs = await client(GetDialogsRequest(
-            offset_date=None,
-            offset_id=0,
-            offset_peer=InputPeerEmpty(),
-            limit=500,
-            hash=0
-        ))
-
+        # Get all dialogs (groups) the user account is in
         groups = []
-        for dialog in dialogs.chats:
-            if hasattr(dialog, 'id'):
+        async for dialog in client.iter_dialogs():
+            if dialog.is_group or dialog.is_channel:
                 try:
                     # Check if target is in the group
-                    async for participant in client.iter_participants(dialog, aggressive=True):
+                    async for participant in client.iter_participants(dialog.id):
                         if participant.id == target_id:
-                            groups.append(f"• {dialog.title} (ID: {dialog.id})")
+                            groups.append(f"• {dialog.name} (ID: {dialog.id})")
                             break
                 except:
                     continue
@@ -62,9 +60,9 @@ async def scan(event):
         return
 
     await event.reply(f"Scanning groups for `{target}`...")
-    groups = await get_user_groups(target)  # Await the async function
+    groups = await get_user_groups(target)
     await event.reply("\n".join(groups))
 
 if __name__ == "__main__":
-    print("Bot running...")
+    print("Bot running (user + bot mode)...")
     client.run_until_disconnected()
