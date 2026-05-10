@@ -1,5 +1,5 @@
 import os
-from telethon.sync import TelegramClient
+from telethon import TelegramClient, events
 from telethon.tl.functions.contacts import ResolveUsernameRequest
 from telethon.tl.functions.messages import GetDialogsRequest
 from telethon.tl.types import InputPeerEmpty, InputPeerUser, InputPeerChannel
