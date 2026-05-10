@@ -1,22 +1,20 @@
 import os
 from telethon import TelegramClient, events
 from telethon.tl.functions.contacts import ResolveUsernameRequest
-from telethon.tl.types import InputPeerEmpty
 from dotenv import load_dotenv
 
 load_dotenv()
 api_id = int(os.getenv("API_ID"))
 api_hash = os.getenv("API_HASH")
-bot_token = os.getenv("BOT_TOKEN")
 
-# Initialize client (user + bot mode)
+# Initialize client (USER MODE ONLY - no bot token)
 client = TelegramClient(
     'scanner_session',
     api_id,
     api_hash,
-    device_model="ScannerBot",
+    device_model="GroupScanner",
     system_version="4.16.30"
-).start(bot_token=bot_token, password=lambda: input("Enter 2FA password (if enabled): "))
+)
 
 async def get_user_groups(target):
     """Fetch all groups a user is in (by username or user ID)."""
@@ -31,7 +29,7 @@ async def get_user_groups(target):
             except ValueError:
                 return ["Error: Invalid username or user ID."]
 
-        # Get all dialogs (groups) the user account is in
+        # Get all groups the user is in
         groups = []
         async for dialog in client.iter_dialogs():
             if dialog.is_group or dialog.is_channel:
@@ -49,20 +47,18 @@ async def get_user_groups(target):
     except Exception as e:
         return [f"Error: {str(e)}"]
 
-@client.on(events.NewMessage(pattern='/start'))
-async def start(event):
-    await event.reply("Send me a Telegram username (e.g., @user) or user ID to scan their groups.")
-
-@client.on(events.NewMessage)
+@client.on(events.NewMessage(pattern='/scan (.+)'))
 async def scan(event):
-    target = event.raw_text.strip()
-    if not target:
-        return
-
+    target = event.pattern_match.group(1).strip()
     await event.reply(f"Scanning groups for `{target}`...")
     groups = await get_user_groups(target)
     await event.reply("\n".join(groups))
 
+@client.on(events.NewMessage(pattern='/start'))
+async def start(event):
+    await event.reply("Send /scan @username or /scan user_id to scan groups")
+
 if __name__ == "__main__":
-    print("Bot running (user + bot mode)...")
+    print("Running in USER MODE (no bot restrictions)...")
+    client.start(password=lambda: input("Enter 2FA password (if enabled): "))
     client.run_until_disconnected()
